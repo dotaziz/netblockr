@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
-  "applicationId": "com.{{APP_NAME_LOWERCASE}}.app",
-  "version": "{{APP_VERSION}}",
+  "applicationId": "com.netblockr.app",
+  "version": "1.0.0",
   "defaultMode": "window",
   "port": 0,
   "documentRoot": "/resources/",
@@ -32,9 +32,9 @@
   },
   "modes": {
     "window": {
-      "title": "{{APP_DISPLAY_NAME}}",
+      "title": "NetBlockr",
       "width": 800,
-      "height": 500,
+      "height": 750,
       "minWidth": 400,
       "minHeight": 200,
       "center": true,
@@ -74,7 +74,7 @@
     }
   },
   "cli": {
-    "binaryName": "{{APP_BINARY_NAME}}",
+    "binaryName": "netblockr",
     "resourcesPath": "/resources/",
     "extensionsPath": "/extensions/",
     "clientLibrary": "/resources/js/neutralino.js",
@@ -83,29 +83,39 @@
   },
   "buildScript": {
     "mac": {
-      "architecture": ["x64", "arm64", "universal"],
+      "architecture": [
+        "x64",
+        "arm64",
+        "universal"
+      ],
       "minimumOS": "10.13.0",
-      "appName": "{{APP_DISPLAY_NAME}}",
-      "appBundleName": "{{APP_DISPLAY_NAME}}", 
-      "appIdentifier": "com.{{APP_NAME_LOWERCASE}}.app",
+      "appName": "NetBlockr",
+      "appBundleName": "NetBlockr",
+      "appIdentifier": "com.netblockr.app",
       "appIcon": "resources/icons/icon.icns",
-      "appPublisher": "{{APP_PUBLISHER}}",
-      "appCopyright": "© {{APP_YEAR}} {{APP_PUBLISHER}}"
+      "appPublisher": "dotaziz",
+      "appCopyright": "© 2026 dotaziz"
     },
     "win": {
-      "architecture": ["x64"],
-      "appName": "{{APP_BINARY_NAME}}",
+      "architecture": [
+        "x64"
+      ],
+      "appName": "netblockr",
       "appIcon": "resources/icons/icon.ico"
     },
     "linux": {
-      "architecture": ["x64", "arm64", "armhf"],
-      "appName": "{{APP_DISPLAY_NAME}}",
+      "architecture": [
+        "x64",
+        "arm64",
+        "armhf"
+      ],
+      "appName": "NetBlockr",
       "appIcon": "resources/icons/icon.png",
-      "appPath": "/usr/share/{{APP_BINARY_NAME}}",
-      "appIconPath": "/usr/share/{{APP_BINARY_NAME}}/icon.png",
-      "appIconLocation": "/usr/share/{{APP_BINARY_NAME}}/icon.png",
-      "appPublisher": "{{APP_PUBLISHER}}",
-      "appCopyright": "© {{APP_YEAR}} {{APP_PUBLISHER}}"
+      "appPath": "/usr/share/netblockr",
+      "appIconPath": "/usr/share/netblockr/icon.png",
+      "appIconLocation": "/usr/share/netblockr/icon.png",
+      "appPublisher": "dotaziz",
+      "appCopyright": "© 2026 dotaziz"
     }
   }
-} 
+}
