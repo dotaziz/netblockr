@@ -8,22 +8,22 @@
     <key>PROJECT_SETTINGS</key>
     <dict>
         <key>IDENTIFIER</key>
-        <string>com.{{APP_NAME_LOWERCASE}}.installer</string>
+        <string>com.netblockr.installer</string>
         
         <key>NAME</key>
-        <string>{{APP_DISPLAY_NAME}}</string>
+        <string>NetBlockr</string>
         
         <key>VERSION</key>
-        <string>{{APP_VERSION}}</string>
+        <string>1.0.0</string>
         
         <key>PUBLISHER</key>
-        <string>{{APP_PUBLISHER}}</string>
+        <string>dotaziz</string>
         
         <key>COPYRIGHT</key>
-        <string>© {{APP_YEAR}} {{APP_PUBLISHER}}</string>
+        <string>© 2026 dotaziz</string>
         
         <key>DESCRIPTION</key>
-        <string>{{APP_DESCRIPTION}}</string>
+        <string>System-wide hosts and DNS blocking</string>
         
         <key>LICENSE</key>
         <string>PROPRIETARY</string>
@@ -56,7 +56,7 @@
     <array>
         <dict>
             <key>PATH</key>
-            <string>dist/mac_universal/{{APP_BINARY_NAME}}.app</string>
+            <string>dist/mac_universal/netblockr.app</string>
             <key>PATH_TYPE</key>
             <integer>0</integer>
             <key>CHILDREN</key>
@@ -69,7 +69,7 @@
                     <key>GID</key>
                     <integer>80</integer>
                     <key>PATH</key>
-                    <string>{{APP_BINARY_NAME}}.app</string>
+                    <string>netblockr.app</string>
                     <key>PATH_TYPE</key>
                     <integer>1</integer>
                     <key>PERMISSIONS</key>
@@ -156,4 +156,4 @@
         </dict>
     </array>
 </dict>
-</plist> 
+</plist>

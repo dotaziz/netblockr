@@ -1,209 +1,168 @@
-# Neutralino App Template
+# NetBlockr
 
-This is a template for creating cross-platform desktop applications using [Neutralino.js](https://neutralino.js.org/) with comprehensive build automation and packaging tools.
+A lightweight, cross-platform desktop application for managing system-wide host and DNS blocking. Uses Steven Black's curated blocklists to block ads, malware, and unwanted domains with no browser extensions, no telemetry, and minimal resource usage.
 
-## Template Placeholders
+## Features
 
-Before using this template, replace the following placeholders throughout the project files:
+- **Hosts File Blocking** — Block domains at the system level using Steven Black's unified hosts
+- **DNS Override** — Configure custom DNS providers (Cloudflare, Quad9, Google, etc.)
+- **Category Selection** — Choose what to block: ads, malware, adult content, gambling, social media, fake news
+- **Profile Management** — Create and switch between different blocking configurations
+- **Scheduled Blocking** — Time-based rules for automatic profile switching
+- **Whitelist** — Allow specific domains that would otherwise be blocked
+- **Password Protection** — Prevent unauthorized changes to settings
+- **Cross-Platform** — Works on Windows, macOS, and Linux
 
-- `{{APP_DISPLAY_NAME}}` - The human-readable name of your app (e.g., "My Awesome App")
-- `{{APP_BINARY_NAME}}` - The binary/executable name (e.g., "MyAwesomeApp", no spaces)
-- `{{APP_NAME_LOWERCASE}}` - Lowercase app name for identifiers (e.g., "myawesomeapp")
-- `{{APP_VERSION}}` - Your app version (e.g., "1.0.0")
-- `{{APP_PUBLISHER}}` - Your name or company name
-- `{{APP_YEAR}}` - Current year for copyright
+## Target Users
 
-### Files to Update
+- Technical users (developers, sysadmins)
+- School administrators managing lab computers
+- Parents setting up family devices
+- Anyone wanting system-level network control without complexity
 
-1. `neutralino.config.json` - Main configuration file
-2. `resources/index.html` - Main HTML file
-3. `resources/styles.css` - CSS styles
-4. `resources/js/main.js` - Main JavaScript file
-5. `build automation/template.iss` - Windows installer script
-6. `_app_scaffolds/` - Platform-specific packaging files
-7. `build automation/build-*.sh` - Build scripts
-8. `build automation/setup-macos-signing.sh` - macOS signing script
-9. `.github/workflows/build-linux.yml` - linux GitHub action script
-10. `.github/workflows/build-macos.yml` - macos GitHub action script
-11. `.github/workflows/build-windows.yml` - windows GitHub action script
-12. `.github/workflows/release-all-platforms.yml` - all platforms GitHub action script
-13. `build automation/build-linux.sh` - linux build script
+## Installation
 
-**Additional placeholders for build automation:**
-- `{{APP_DESCRIPTION}}` - App description for package metadata
-- `{{GITHUB_USERNAME}}` - Your GitHub username
-- `{{GITHUB_REPO}}` - Your GitHub repository name
+### From Releases
 
-## Quick Start
+Download the latest release for your platform:
 
-1. **Replace Placeholders**: Use find and replace to update all placeholders with your app's information
-2. **Add Your Icons**: Replace placeholder icons in `resources/icons/` with your app icons
-3. **Install Neutralino CLI**: `npm install -g @neutralinojs/neu`
-4. **Initialize**: Run `neu update` to download Neutralino binaries
-5. **Develop**: Run `neu run` to start development
-6. **Build**: Use the build automation scripts for distribution
+- **Windows**: `netblockr-Windows64_Installer.exe`
+- **macOS**: `NetBlockr.dmg`
+- **Linux**: `netblockr.deb` or `netblockr.AppImage`
 
-## Project Structure
+### From Source
 
-```
-neutralino-template/
-├── .github/workflows/        # GitHub Actions CI/CD workflows
-├── build automation/          # Build scripts and automation
-│   ├── template.iss          # Windows installer script
-│   ├── build-*.sh           # Platform build scripts
-│   ├── GITHUB_ACTIONS_SETUP.md # GitHub Actions setup guide
-│   └── *.py                 # Utility scripts
-├── _app_scaffolds/           # Platform-specific packaging
-│   ├── linux/               # Linux .desktop and install scripts
-│   ├── mac/                 # macOS app bundle and packaging
-│   └── win/                 # Windows-specific files
-├── resources/               # App resources
-│   ├── icons/              # App icons (add your icons here)
-│   ├── js/                 # JavaScript files
-│   ├── index.html          # Main HTML file
-│   └── styles.css          # Main CSS file
-├── neutralino.config.json   # Neutralino configuration
-├── .gitignore              # Git ignore rules
-└── README.md               # This file
-```
-
-## Development Commands
-
-- `neu run` - Run the app in development mode
-- `neu build` - Build the app for current platform
-- `neu build --release` - Build optimized release version
-
-## Build Automation
-
-This template includes comprehensive build automation for all platforms using **GitHub Actions** CI/CD:
-
-### Windows
-- Uses `template.iss` for Inno Setup installer
-- Builds x64 executable
-- Creates installer executable in the Output folder
-
-### macOS
-- Creates .app bundle
-- Code signing support (configure in build scripts)
-- DMG creation
-
-### Linux
-- Creates .deb packages
-- AppImage support
-- Desktop file integration
-
-## GitHub Actions CI/CD
-
-This template includes pre-configured GitHub Actions workflows for automated building and releasing:
-
-### Features
-- **Automated Builds**: Triggers on push to main branch and pull requests
-- **Multi-Platform**: Builds for Windows, macOS, and Linux simultaneously
-- **Release Management**: Automatically creates releases with built binaries
-- **Code Signing**: Support for signing binaries on all platforms
-- **Artifact Storage**: Stores build artifacts for download
-
-### Setup
-1. Push your project to a GitHub repository
-2. Configure secrets for code signing (optional)
-3. Review and customize the workflow in `.github/workflows/`
-4. See `build automation/GITHUB_ACTIONS_SETUP.md` for detailed setup instructions
-
-### Workflow Triggers
-- Push to `main` branch
-- Pull requests
-- Manual workflow dispatch
-- Tag creation for releases
-
-## Icon Requirements
-
-Add your app icons to `resources/icons/` in the following formats:
-
-- `appIcon.png` - Main app icon (512x512 recommended)
-- `icon.ico` - Windows icon file
-- `icon.icns` - macOS icon file
-- `favicon.ico` - Browser/window icon
-
-## Configuration
-
-### Neutralino Config (`neutralino.config.json`)
-- Set app metadata
-- Configure window properties
-- Define build targets
-- Set permissions and API access
-
-### Build Scripts & GitHub Actions
-- Customize build automation in `build automation/`
-- Configure GitHub Actions workflows for automated builds
-- Set up code signing for all platforms
-- Automated release creation and distribution
-- Cross-platform builds in the cloud
-
-## Getting Started with Development
-
-1. **Install Dependencies**
+1. **Install Neutralino CLI**
    ```bash
    npm install -g @neutralinojs/neu
    ```
 
-2. **Update Neutralino**
+2. **Clone and Setup**
    ```bash
+   git clone https://github.com/dotaziz/netblockr.git
+   cd netblockr
    neu update
    ```
 
-3. **Start Development**
+3. **Run in Development**
    ```bash
    neu run
    ```
 
 4. **Build for Distribution**
    ```bash
-   # Local builds - Run appropriate build script from build automation/
-   ./build automation/build-linux.sh    # Linux
-   ./build automation/build-mac.sh      # macOS
-   # Use Inno Setup with template.iss for Windows
-   
-   # Or use GitHub Actions for automated cloud builds
-   # See build automation/GITHUB_ACTIONS_SETUP.md for configuration
+   neu build --release
    ```
 
-## Features Included
+## Project Structure
 
-- ✅ Cross-platform desktop app framework
-- ✅ Modern UI with responsive design
-- ✅ Platform detection
-- ✅ System notifications
-- ✅ Window management
-- ✅ GitHub Actions CI/CD automation
-- ✅ Build automation for all platforms
-- ✅ Installer/package creation
-- ✅ Icon and branding support
-- ✅ Development tools integration
-- ✅ Automated release management
+```
+netblockr/
+├── .github/workflows/        # GitHub Actions CI/CD workflows
+├── build automation/         # Build scripts and automation
+│   ├── template.iss         # Windows installer script (Inno Setup)
+│   ├── build-*.sh           # Platform build scripts
+│   └── GITHUB_ACTIONS_SETUP.md
+├── _app_scaffolds/          # Platform-specific packaging
+│   ├── linux/              # Linux .desktop and install scripts
+│   ├── mac/                # macOS app bundle and packaging
+│   └── win/                # Windows-specific files
+├── resources/              # App resources
+│   ├── icons/             # App icons
+│   ├── js/                # JavaScript files
+│   ├── index.html         # Main UI
+│   └── styles.css         # Styles
+├── neutralino.config.json  # Neutralino configuration
+└── README.md
+```
 
-## Customization
+## How It Works
 
-### Adding New Features
-1. Add HTML elements to `resources/index.html`
-2. Style them in `resources/styles.css`
-3. Add functionality in `resources/js/main.js`
-4. Use Neutralino APIs for system integration
+### Hosts Blocking
 
-### Platform-Specific Features
-- Use `Neutralino.os.getPlatform()` to detect platform
-- Add conditional code for platform-specific functionality
-- Customize build scripts for platform requirements
+NetBlockr modifies the system hosts file (`/etc/hosts` on Linux/macOS, `C:\Windows\System32\drivers\etc\hosts` on Windows) to redirect blocked domains to `0.0.0.0`. This approach:
+
+- Works for all applications, not just browsers
+- Requires no browser extensions
+- Uses minimal system resources
+- Is transparent and easily reversible
+
+### DNS Override
+
+NetBlockr can override your system's DNS resolver to use privacy-focused or filtering DNS providers:
+
+| Provider | Primary | Secondary | Features |
+|----------|---------|-----------|----------|
+| Cloudflare | 1.1.1.1 | 1.0.0.1 | Fast, privacy-focused |
+| Cloudflare Family | 1.1.1.3 | 1.0.0.3 | Blocks malware + adult |
+| Quad9 | 9.9.9.9 | 149.112.112.112 | Threat blocking |
+| CleanBrowsing Security | 185.228.168.9 | 185.228.169.9 | Phishing/malware blocking |
+| CleanBrowsing Family | 185.228.168.168 | 185.228.169.168 | Adult + proxy blocking |
+| Google | 8.8.8.8 | 8.8.4.4 | General purpose |
+| OpenDNS | 208.67.222.222 | 208.67.220.220 | Configurable filtering |
+
+### Blocklist Source
+
+Blocklists are sourced from [Steven Black's unified hosts](https://github.com/StevenBlack/hosts), which aggregates and curates entries from multiple reputable sources. The lists are regularly updated and maintained.
+
+## Configuration
+
+### Neutralino Config
+
+The main configuration is in `neutralino.config.json`:
+
+- Window size and properties
+- Build targets and architectures
+- API permissions
+- Application metadata
+
+### Build Automation
+
+Platform-specific build scripts are in `build automation/`:
+
+- `build-linux.sh` — Linux .deb and AppImage
+- `build-mac.sh` — macOS .app and .dmg
+- `template.iss` — Windows Inno Setup installer
+
+## GitHub Actions
+
+Automated builds are configured via GitHub Actions:
+
+- Triggered on push to main branch
+- Builds for all platforms simultaneously
+- Creates releases with built binaries
+- Supports code signing
+
+See `build automation/GITHUB_ACTIONS_SETUP.md` for configuration details.
+
+## Requirements
+
+- **Administrator/Root Access** — Required to modify hosts file and DNS settings
+- **Neutralino.js** — Cross-platform desktop framework
+- **Node.js** — For build tools only (not required at runtime)
+
+## Privacy
+
+- No data leaves your device
+- No telemetry or analytics
+- No accounts required
+- All blocking happens locally
 
 ## License
 
-This template is provided as-is. Add your own license for your application.
+MIT License. See LICENSE for details.
+
+## Credits
+
+- [Steven Black's hosts](https://github.com/StevenBlack/hosts) — Curated blocklists
+- [Neutralino.js](https://neutralino.js.org/) — Desktop framework
+- [dotaziz](https://github.com/dotaziz) — Author
 
 ## Support
 
-- [Neutralino.js Documentation](https://neutralino.js.org/docs/)
-- [Neutralino.js GitHub](https://github.com/neutralinojs/neutralinojs)
-- [Community Forum](https://github.com/neutralinojs/neutralinojs/discussions)
+- [Issues](https://github.com/dotaziz/netblockr/issues) — Bug reports and feature requests
+- [Discussions](https://github.com/dotaziz/netblockr/discussions) — Questions and community
 
 ---
 
-**Happy coding!** 🚀 
+NetBlockr — System-wide hosts and DNS blocking
