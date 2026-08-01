@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.netblockr.daemon</string>
+
+    <!-- Writing /etc/hosts and /etc/resolv.conf requires root, so this is
+         installed as a LaunchDaemon (/Library/LaunchDaemons), not a
+         per-user LaunchAgent. Replace ProgramArguments with the actual
+         install path of the built binary. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/netblockr</string>
+        <string>daemon</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/var/log/netblockr.log</string>
+    <key>StandardErrorPath</key>
+    <string>/var/log/netblockr.log</string>
+</dict>
+</plist>

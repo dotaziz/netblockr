@@ -1,0 +1,16 @@
+[Unit]
+Description=NetBlockr background service (schedule checker + hosts file manager)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Writing /etc/hosts and /etc/resolv.conf requires root, same as running
+# `netblockr start` by hand with sudo. Replace ExecStart with the actual
+# install path of the built binary.
+ExecStart=/usr/local/bin/netblockr daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
