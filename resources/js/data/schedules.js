@@ -12,7 +12,16 @@ export const DEFAULT_SCHEDULES = [
         days: ['mon', 'tue', 'wed', 'thu', 'fri'],
         action: {
             type: 'profile',
-            profileId: 'kids'
+            profileId: 'kids',
+            // Snapshot of the 'kids' profile's config (see data/profiles.js)
+            // so the daemon can apply it without needing to know about
+            // frontend-only profile records.
+            profileConfig: {
+                hostsEnabled: true,
+                extensions: ['fakenews', 'gambling', 'porn', 'social'],
+                dnsProvider: 'cleanbrowsing-family',
+                dnsMode: 'custom'
+            }
         },
         createdAt: '2026-01-12T10:00:00Z'
     },
@@ -24,7 +33,10 @@ export const DEFAULT_SCHEDULES = [
         endTime: '06:00',
         days: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
         action: {
-            type: 'block-category',
+            // Was 'block-category', which the scheduler doesn't recognize
+            // (it only checks for 'profile' | 'category') — this schedule
+            // silently did nothing when triggered.
+            type: 'category',
             category: 'social'
         },
         createdAt: '2026-01-12T10:05:00Z'
@@ -38,7 +50,13 @@ export const DEFAULT_SCHEDULES = [
         days: ['sat', 'sun'],
         action: {
             type: 'profile',
-            profileId: 'home'
+            profileId: 'home',
+            profileConfig: {
+                hostsEnabled: true,
+                extensions: ['porn'],
+                dnsProvider: 'cloudflare',
+                dnsMode: 'custom'
+            }
         },
         createdAt: '2026-01-14T15:30:00Z'
     }
