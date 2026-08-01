@@ -5,7 +5,7 @@
 import { createElement } from '../utils/dom.js';
 import { events, EVENTS } from '../utils/events.js';
 
-const TOAST_DURATION = 4000;
+const TOAST_DURATION = 3000;
 const TOAST_CONTAINER_ID = 'toast-container';
 
 let container = null;

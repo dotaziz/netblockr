@@ -2682,8 +2682,9 @@ body {
 /* ===== Toast Notifications ===== */
 .toast-container {
     position: fixed;
-    top: var(--space-xl);
-    right: var(--space-xl);
+    bottom: var(--space-xl);
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 2000;
     display: flex;
     flex-direction: column;
@@ -2695,27 +2696,30 @@ body {
     display: flex;
     align-items: center;
     gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-color);
+    padding: 12px 18px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 2px solid var(--border-color);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-lg);
     pointer-events: auto;
-    transform: translateX(100%);
+    transform: translateY(50px);
     opacity: 0;
     transition:
-        transform var(--duration-slow) var(--ease-spring),
-        opacity var(--duration-normal);
-    max-width: 400px;
+        transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.15s ease;
+    min-width: 320px;
+    max-width: 480px;
+    font-size: 14px;
+    font-weight: 500;
 }
 
 .toast-visible {
-    transform: translateX(0);
+    transform: translateY(0);
     opacity: 1;
 }
 
 .toast-hiding {
-    transform: translateX(100%);
+    transform: translateY(20px);
     opacity: 0;
 }
 
@@ -2801,4 +2805,50 @@ body {
 
 .toast-info {
     border-left: 3px solid var(--accent);
+}
+
+/* ===== Dialog Close Button ===== */
+.dialog-close {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 20px;
+    line-height: 1;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition:
+        background-color var(--duration-fast),
+        color var(--duration-fast);
+}
+
+.dialog-close:hover {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+.dialog-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* ===== Checkbox Grid (compact multi-select rows) ===== */
+.checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-sm) var(--space-lg);
+}
+
+.checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 13px;
+    color: var(--text-primary);
+    cursor: pointer;
 }
