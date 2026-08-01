@@ -11,52 +11,36 @@ import { DEFAULT_LOGS } from './data/logs.js';
 
 // Module imports
 import store from './modules/state.js';
-import { initNavigation } from './modules/navigation.js';
-import { initHosts } from './modules/hosts.js';
-import { initDns } from './modules/dns.js';
-import { initDashboard } from './modules/dashboard.js';
 
 // Component imports
-import { initToggles } from './components/toggle.js';
 import { initToasts, toast } from './components/toast.js';
 
 // Utility imports
 import { load, save, KEYS } from './utils/storage.js';
 import { events, EVENTS } from './utils/events.js';
-import { $ } from './utils/dom.js';
 
 /**
  * Initialize the application
  */
-function init() {
+async function init() {
     console.log('NetBlockr initializing...');
     
-    // Load persisted data or use defaults
-    loadInitialData();
-    
-    // Initialize components
-    initToggles();
+    // Load persisted data or use defaults from Bun process
+    await loadInitialData();
+
+    // Initialize toasts so notifications works
     initToasts();
-    
-    // Initialize feature modules
-    initNavigation();
-    initDashboard();
-    initHosts();
-    initDns();
-    
-    // Setup global event handlers
+
+    // Wire up unload warning and auto-save subscriptions
     setupGlobalHandlers();
-    
-    // Detect OS
-    detectOS();
-    
+
     console.log('NetBlockr initialized successfully');
 }
 
 /**
  * Load initial data from storage or defaults
  */
-function loadInitialData() {
+async function loadInitialData() {
     // Load profiles
     const profiles = load(KEYS.PROFILES, DEFAULT_PROFILES);
     store.set('profiles', profiles);
@@ -77,8 +61,47 @@ function loadInitialData() {
     if (settings) {
         store.update({ settings });
     }
+
+    // Load security settings
+    const security = load(KEYS.SECURITY);
+    if (security) {
+        store.update({ security });
+    }
     
-    // Apply active profile config
+    // Load configuration via Electrobun RPC if available
+    if (window.rpc) {
+        try {
+            const config = await window.rpc.request('getConfig', undefined);
+            const logs = await window.rpc.request('getLogs', undefined);
+            try {
+                const permission = await window.rpc.request('checkPermission', undefined);
+                store.set('hostsWritable', permission?.writable !== false);
+            } catch (permErr) {
+                console.error('checkPermission RPC error:', permErr);
+            }
+            store.update({
+                hostsEnabled: config.hostsEnabled,
+                enabledExtensions: config.enabledExtensions || [],
+                dnsMode: config.dnsMode,
+                dnsProvider: config.dnsProvider,
+                customDns: config.customDns || { primary: '', secondary: '' },
+                whitelist: config.whitelist || [],
+                schedulesEnabled: config.schedulesEnabled,
+                schedules: config.schedules || [],
+                backupBeforeChanges: config.backupBeforeChanges !== false,
+                lastUpdate: config.lastUpdate,
+                logs: logs || []
+            });
+            // Update local storage cache
+            save(KEYS.WHITELIST, config.whitelist || []);
+            save(KEYS.SCHEDULES, config.schedules || []);
+            return;
+        } catch (e) {
+            console.error("RPC loadInitialData error:", e);
+        }
+    }
+    
+    // Fallback: Apply active profile config
     const activeProfile = profiles.find(p => p.isActive);
     if (activeProfile) {
         store.update({
@@ -94,27 +117,6 @@ function loadInitialData() {
  * Setup global event handlers
  */
 function setupGlobalHandlers() {
-    // Apply changes button
-    const applyBtn = $('.footer-actions .btn-primary');
-    if (applyBtn) {
-        applyBtn.addEventListener('click', handleApplyChanges);
-    }
-    
-    // Discard changes button
-    const discardBtn = $('.footer-actions .btn-ghost');
-    if (discardBtn) {
-        discardBtn.addEventListener('click', handleDiscardChanges);
-    }
-    
-    // Track unsaved changes for button state
-    store.subscribe('hasUnsavedChanges', (hasChanges) => {
-        const applyBtn = $('.footer-actions .btn-primary');
-        const discardBtn = $('.footer-actions .btn-ghost');
-        
-        if (applyBtn) applyBtn.disabled = !hasChanges;
-        if (discardBtn) discardBtn.disabled = !hasChanges;
-    });
-    
     // Warn before unload if unsaved changes
     window.addEventListener('beforeunload', (e) => {
         if (store.get('hasUnsavedChanges')) {
@@ -122,52 +124,105 @@ function setupGlobalHandlers() {
             e.returnValue = '';
         }
     });
+
+    // Auto-save profiles and schedules on change
+    store.subscribe('profiles', (profiles) => {
+        save(KEYS.PROFILES, profiles);
+    });
+    store.subscribe('schedules', (schedules) => {
+        save(KEYS.SCHEDULES, schedules);
+    });
+    store.subscribe('settings', (settings) => {
+        save(KEYS.SETTINGS, settings);
+    });
+    store.subscribe('security', (security) => {
+        save(KEYS.SECURITY, security);
+    });
 }
 
 /**
  * Handle apply changes action
  */
-function handleApplyChanges() {
+async function handleApplyChanges() {
     events.emit(EVENTS.APPLY_CHANGES);
-    
-    // Simulate applying changes
+
+    // The Apply button's spinner/disabled state is rendered declaratively
+    // by app.ts from the isLoading/hasUnsavedChanges store keys — do not
+    // touch its DOM here, or it fights Lit's next re-render.
     store.set('isLoading', true);
-    
-    const applyBtn = $('.footer-actions .btn-primary');
-    if (applyBtn) {
-        applyBtn.innerHTML = '<span class="spinner"></span> Applying...';
-        applyBtn.disabled = true;
-    }
-    
-    setTimeout(() => {
+
+    let applySuccess = true;
+    let applyError = '';
+
+    try {
+        if (window.rpc) {
+            // Save state to configuration on the Bun process side
+            await window.rpc.request('saveConfig', {
+                enabled: true,
+                hostsEnabled: store.get('hostsEnabled'),
+                enabledExtensions: store.get('enabledExtensions') || [],
+                dnsMode: store.get('dnsMode'),
+                dnsProvider: store.get('dnsProvider'),
+                customDns: store.get('customDns') || { primary: '', secondary: '' },
+                whitelist: store.get('whitelist') || [],
+                schedulesEnabled: store.get('schedulesEnabled') || false,
+                schedules: store.get('schedules') || [],
+                backupBeforeChanges: store.get('backupBeforeChanges') !== false
+            });
+            
+            // Perform actual hosts file and network setup modification
+            const result = await window.rpc.request('applyConfig', undefined);
+            applySuccess = result.success;
+            applyError = result.error || 'Could not apply hosts rules.';
+        }
+    } catch (e) {
+        console.error("RPC handleApplyChanges error:", e);
+        applySuccess = false;
+        applyError = 'Failed to apply changes via system bridge.';
+    } finally {
         store.set('isLoading', false);
         store.set('hasUnsavedChanges', false);
         
-        // Add to logs
-        const logs = [...store.get('logs')];
-        logs.unshift({
-            id: Date.now(),
-            timestamp: new Date().toISOString(),
-            type: 'applied',
-            message: 'Configuration changes applied',
-            user: 'Administrator'
-        });
-        store.set('logs', logs.slice(0, 50)); // Keep last 50
+        // Refresh logs and lastUpdate from SQLite database via RPC or fallback
+        if (window.rpc) {
+            try {
+                const dbLogs = await window.rpc.request('getLogs', undefined);
+                if (dbLogs) {
+                    store.set('logs', dbLogs);
+                }
+                const freshConfig = await window.rpc.request('getConfig', undefined);
+                if (freshConfig) {
+                    store.set('lastUpdate', freshConfig.lastUpdate);
+                }
+            } catch (err) {
+                console.error("Failed to load logs after apply:", err);
+            }
+        } else {
+            const logs = [...store.get('logs')];
+            logs.unshift({
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                type: applySuccess ? 'applied' : 'error',
+                message: applySuccess ? 'Configuration changes applied' : `Failed to apply changes: ${applyError}`,
+                user: 'Administrator'
+            });
+            store.set('logs', logs.slice(0, 50));
+        }
         
-        // Save to storage
+        // Save to local storage cache
         save(KEYS.STATE, {
             hostsEnabled: store.get('hostsEnabled'),
             enabledExtensions: store.get('enabledExtensions'),
             dnsMode: store.get('dnsMode'),
             dnsProvider: store.get('dnsProvider')
         });
-        
-        if (applyBtn) {
-            applyBtn.innerHTML = 'Apply Changes';
+
+        if (applySuccess) {
+            toast.success('Changes applied successfully');
+        } else {
+            toast.error(applyError);
         }
-        
-        toast.success('Changes applied successfully');
-    }, 1500);
+    }
 }
 
 /**
@@ -184,42 +239,6 @@ function handleDiscardChanges() {
     toast.info('Changes discarded');
 }
 
-/**
- * Detect operating system
- */
-function detectOS() {
-    const osEl = $('.os-badge span');
-    if (!osEl) return;
-    
-    // Check for Neutralino
-    if (typeof Neutralino !== 'undefined') {
-        Neutralino.os.getInfo().then(info => {
-            let osName = info.name || 'Unknown';
-            if (osName.toLowerCase().includes('linux')) osName = 'Linux';
-            else if (osName.toLowerCase().includes('darwin') || osName.toLowerCase().includes('mac')) osName = 'macOS';
-            else if (osName.toLowerCase().includes('win')) osName = 'Windows';
-            
-            osEl.textContent = osName;
-        }).catch(() => {
-            osEl.textContent = detectOSFallback();
-        });
-    } else {
-        osEl.textContent = detectOSFallback();
-    }
-}
-
-/**
- * Fallback OS detection
- * @returns {string}
- */
-function detectOSFallback() {
-    const platform = navigator.platform.toLowerCase();
-    if (platform.includes('linux')) return 'Linux';
-    if (platform.includes('mac')) return 'macOS';
-    if (platform.includes('win')) return 'Windows';
-    return 'Unknown';
-}
-
 // Initialize when DOM is ready
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
@@ -227,11 +246,4 @@ if (document.readyState === 'loading') {
     init();
 }
 
-// Also handle Neutralino ready event
-if (typeof Neutralino !== 'undefined') {
-    Neutralino.events.on('ready', () => {
-        console.log('Neutralino ready');
-    });
-}
-
-export { init, store };
+export { init, store, handleApplyChanges, handleDiscardChanges };

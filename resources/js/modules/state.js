@@ -58,7 +58,11 @@ const initialState = {
     },
     
     // Last update timestamp
-    lastUpdate: null
+    lastUpdate: null,
+
+    // Whether the backend process can currently write to the hosts file.
+    // Optimistic until checkPermission responds, to avoid a warning flash.
+    hostsWritable: true
 };
 
 /**
