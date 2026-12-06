@@ -95,6 +95,12 @@ export async function runDaemon(): Promise<void> {
       }
 
       if (url.pathname === "/rpc" && req.method === "POST") {
+        // Browsers send an Origin header and can post text/plain cross-site without a CORS
+        // preflight, so a web page could otherwise switch protection off. Only local tools may call.
+        if (req.headers.get("origin") !== null || !req.headers.get("content-type")?.startsWith("application/json")) {
+          return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         let body: { method?: string; params?: any };
         try {
           body = await req.json();
