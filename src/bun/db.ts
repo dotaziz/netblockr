@@ -2,14 +2,20 @@ import { Database } from "bun:sqlite";
 import os from "os";
 import path from "path";
 import fs from "fs";
+import { spawnSync } from "child_process";
+import { DNS_PROVIDERS } from "../../resources/js/data/dns.js";
+import type { Config, Schedule } from "../shared/rpc";
+
+export type { Config };
 
 // Determine hosts file path
-export const hostsPath = os.platform() === "win32"
+// Both paths can be overridden, which the tests use to stay away from the real system files.
+export const hostsPath = process.env.NETBLOCKR_HOSTS_PATH ?? (os.platform() === "win32"
   ? "C:\\Windows\\System32\\drivers\\etc\\hosts"
-  : "/etc/hosts";
+  : "/etc/hosts");
 
 // Configuration paths
-export const configDir = path.join(os.homedir(), ".config", "netblockr");
+export const configDir = process.env.NETBLOCKR_CONFIG_DIR ?? path.join(os.homedir(), ".config", "netblockr");
 fs.mkdirSync(configDir, { recursive: true });
 export const dbPath = path.join(configDir, "netblockr.db");
 
@@ -67,15 +73,6 @@ db.run(`
   )
 `);
 
-// Populate default logs if empty
-const countLogs = db.query("SELECT COUNT(*) as count FROM logs").get() as { count: number };
-if (countLogs.count === 0) {
-  const insertLog = db.prepare("INSERT INTO logs (timestamp, type, message, user) VALUES (?, ?, ?, ?)");
-  insertLog.run(new Date(Date.now() - 5 * 60 * 1000).toISOString(), "applied", "Hosts file updated with 147,892 entries", "System");
-  insertLog.run(new Date(Date.now() - 30 * 60 * 1000).toISOString(), "dns", "DNS changed to Cloudflare (1.1.1.1)", "System");
-  insertLog.run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), "profile", "Switched to 'Home Network' profile", "System");
-}
-
 // Populate default settings
 const initSetting = (key: string, defaultValue: string) => {
   db.run("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", [key, defaultValue]);
@@ -94,38 +91,6 @@ initSetting("schedulesEnabled", "false");
 const countExtensions = db.query("SELECT COUNT(*) as count FROM enabled_extensions").get() as { count: number };
 if (countExtensions.count === 0) {
   db.run("INSERT INTO enabled_extensions (name) VALUES ('porn')");
-}
-
-export interface Config {
-  enabled: boolean;
-  hostsEnabled: boolean;
-  enabledExtensions: string[];
-  dnsMode: string;
-  dnsProvider: string;
-  customDns: { primary: string; secondary: string };
-  whitelist: { id: number; domain: string; addedAt?: string; reason?: string }[];
-  lastUpdate: string;
-  schedulesEnabled: boolean;
-  schedules: {
-    id: string;
-    name: string;
-    startTime: string;
-    endTime: string;
-    days: string[];
-    action: {
-      type: 'profile' | 'category';
-      profileId?: string;
-      // Snapshot of the profile's settings captured when the schedule was
-      // saved. Profiles themselves only ever live in the frontend, so the
-      // daemon has no way to look one up by ID — without this snapshot it
-      // can only apply the two hardcoded legacy profile IDs below.
-      profileConfig?: { hostsEnabled: boolean; extensions: string[]; dnsProvider: string; dnsMode: string };
-      category?: string;
-    };
-    enabled: boolean;
-  }[];
-  // Whether to copy the hosts file aside before NetBlockr overwrites it.
-  backupBeforeChanges: boolean;
 }
 
 // Load configuration from SQLite
@@ -251,7 +216,7 @@ export function saveConfig(config: Config) {
           s.endTime,
           s.days.join(","),
           s.action.type,
-          actionValue,
+          actionValue ?? null,
           s.enabled ? 1 : 0
         ]);
       }
@@ -346,15 +311,17 @@ export async function applyConfigToSystem(config: Config): Promise<{ success: bo
       return { success: false, error: `Hosts file not found at ${hostsPath}` };
     }
 
-    if (config.backupBeforeChanges) {
+    let hostsContent = fs.readFileSync(hostsPath, "utf-8");
+
+    // One backup of the file as it was before NetBlockr, refreshed only while it has no NetBlockr
+    // block, so repeated applies (schedules run every day) don't pile up copies.
+    if (config.backupBeforeChanges && !hostsContent.includes("# BEGIN NETBLOCKR")) {
       try {
-        fs.copyFileSync(hostsPath, `${hostsPath}.netblockr-backup-${Date.now()}`);
+        fs.writeFileSync(`${hostsPath}.netblockr-backup`, hostsContent, "utf-8");
       } catch {
         // Non-fatal: proceed with the apply even if the backup copy failed.
       }
     }
-
-    let hostsContent = fs.readFileSync(hostsPath, "utf-8");
 
     // Remove existing netblockr block
     const regex = /# BEGIN NETBLOCKR[\s\S]*?# END NETBLOCKR/g;
@@ -404,17 +371,17 @@ export async function applyConfigToSystem(config: Config): Promise<{ success: bo
     db.run("INSERT INTO logs (timestamp, type, message, user) VALUES (?, ?, ?, ?)", [
       new Date().toISOString(),
       "applied",
-      config.hostsEnabled
-        ? `Hosts file updated with ${entryCount.toLocaleString()} blocked domains.`
-        : "Hosts blocking deactivated.",
+      !config.enabled
+        ? "Protection disabled: NetBlockr entries removed from the hosts file."
+        : config.hostsEnabled
+          ? `Hosts file updated with ${entryCount.toLocaleString()} blocked domains.`
+          : "Hosts blocking deactivated.",
       "System"
     ]);
     db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('lastUpdate', ?)", [new Date().toISOString()]);
 
-    // Try applying DNS settings if enabled
-    if (config.enabled && config.dnsMode === "custom" && os.platform() === "linux") {
-      applyLinuxDns(config);
-    }
+    const dns = applyDns(config);
+    if (dns.message) addSystemLog("dns", dns.message);
 
     return { success: true };
   } catch (e: any) {
@@ -427,39 +394,77 @@ export async function applyConfigToSystem(config: Config): Promise<{ success: bo
   }
 }
 
-// DNS Helper for Linux resolv.conf
-function applyLinuxDns(config: Config) {
+function addSystemLog(type: string, message: string) {
+  db.run("INSERT INTO logs (timestamp, type, message, user) VALUES (?, ?, ?, ?)", [new Date().toISOString(), type, message, "System"]);
+}
+
+/** The DNS servers a config asks for, or none for the system default. */
+export function dnsServersFor(config: Config): string[] {
+  if (!config.enabled || config.dnsMode !== "custom" || config.dnsProvider === "system") return [];
+  if (config.dnsProvider === "custom") return [config.customDns.primary, config.customDns.secondary].filter(Boolean);
+  const provider = (DNS_PROVIDERS as Record<string, { primary: string | null; secondary: string | null }>)[config.dnsProvider];
+  return provider ? [provider.primary, provider.secondary].filter((ip): ip is string => !!ip) : [];
+}
+
+const RESOLVED_DROPIN = "/etc/systemd/resolved.conf.d/netblockr.conf";
+const RESOLV_CONF = "/etc/resolv.conf";
+const resolvBackup = () => path.join(configDir, "resolv.conf.backup");
+
+function usesSystemdResolved(): boolean {
   try {
-    const resolvPath = "/etc/resolv.conf";
-    let primary = "";
-    let secondary = "";
+    return fs.realpathSync(RESOLV_CONF).startsWith("/run/systemd/resolve/");
+  } catch {
+    return false;
+  }
+}
 
-    if (config.dnsProvider === "custom") {
-      primary = config.customDns.primary;
-      secondary = config.customDns.secondary;
-    } else {
-      // Map basic DNS provider IPs
-      const dnsMap: Record<string, string[]> = {
-        cloudflare: ["1.1.1.1", "1.0.0.1"],
-        google: ["8.8.8.8", "8.8.4.4"],
-        quad9: ["9.9.9.9", "149.112.112.112"]
-      };
-      const ips = dnsMap[config.dnsProvider];
-      if (ips) {
-        primary = ips[0];
-        secondary = ips[1];
+function restartResolved(): string | null {
+  const res = spawnSync("systemctl", ["restart", "systemd-resolved"], { encoding: "utf-8" });
+  return res.status === 0 ? null : (res.stderr || "systemctl failed").trim();
+}
+
+/**
+ * Points the system at the chosen DNS servers, or puts back what was there before.
+ * With systemd-resolved, writing /etc/resolv.conf is pointless (it's regenerated), so a
+ * resolved drop-in is used instead. Otherwise resolv.conf is replaced and its original kept.
+ */
+export function applyDns(config: Config): { message?: string } {
+  if (os.platform() !== "linux") {
+    return dnsServersFor(config).length ? { message: "DNS override is only supported on Linux; the hosts file was still applied." } : {};
+  }
+  const servers = dnsServersFor(config);
+  try {
+    if (usesSystemdResolved()) {
+      const current = fs.existsSync(RESOLVED_DROPIN) ? fs.readFileSync(RESOLVED_DROPIN, "utf-8") : null;
+      if (servers.length === 0) {
+        if (current === null) return {};
+        fs.unlinkSync(RESOLVED_DROPIN);
+        const error = restartResolved();
+        return { message: error ? `DNS reset, but restarting systemd-resolved failed: ${error}` : "DNS restored to the system default." };
       }
+      // Domains=~. makes these servers the default route for every domain.
+      const wanted = `# Managed by NetBlockr\n[Resolve]\nDNS=${servers.join(" ")}\nDomains=~.\n`;
+      if (current === wanted) return {};
+      fs.mkdirSync(path.dirname(RESOLVED_DROPIN), { recursive: true });
+      fs.writeFileSync(RESOLVED_DROPIN, wanted, "utf-8");
+      const error = restartResolved();
+      return { message: error ? `DNS set, but restarting systemd-resolved failed: ${error}` : `DNS set to ${servers.join(", ")}.` };
     }
 
-    if (primary) {
-      let dnsContent = `# Generated by NetBlockr\nnameserver ${primary}\n`;
-      if (secondary) {
-        dnsContent += `nameserver ${secondary}\n`;
-      }
-      fs.writeFileSync(resolvPath, dnsContent, "utf-8");
+    const backup = resolvBackup();
+    if (servers.length === 0) {
+      if (!fs.existsSync(backup)) return {};
+      fs.copyFileSync(backup, RESOLV_CONF);
+      fs.unlinkSync(backup);
+      return { message: "DNS restored to the system default." };
     }
-  } catch (e) {
-    // Non-fatal warning
+    const wanted = `# Generated by NetBlockr\n${servers.map(ip => `nameserver ${ip}`).join("\n")}\n`;
+    if (fs.readFileSync(RESOLV_CONF, "utf-8") === wanted) return {};
+    if (!fs.existsSync(backup)) fs.copyFileSync(RESOLV_CONF, backup);
+    fs.writeFileSync(RESOLV_CONF, wanted, "utf-8");
+    return { message: `DNS set to ${servers.join(", ")}.` };
+  } catch (e: any) {
+    return { message: `Could not change DNS: ${e.code === "EACCES" || e.code === "EPERM" ? "permission denied (run with sudo)" : e.message}` };
   }
 }
 
@@ -533,98 +538,95 @@ X-GNOME-Autostart-enabled=true
   }
 }
 
-function executeScheduleAction(action: Config['schedules'][number]['action']) {
-  const config = loadConfig();
-  if (action.type === 'profile') {
-    if (action.profileConfig) {
-      // Preferred path: the frontend captured the profile's actual settings
-      // when the schedule was saved, so this works for any profile —
-      // built-in or user-created — not just the two legacy IDs below.
-      config.hostsEnabled = action.profileConfig.hostsEnabled;
-      config.enabledExtensions = action.profileConfig.extensions;
-      config.dnsProvider = action.profileConfig.dnsProvider;
-      config.dnsMode = action.profileConfig.dnsMode;
-    } else if (action.profileId === 'kids') {
-      // Legacy fallback for schedules saved before profileConfig existed.
-      config.hostsEnabled = true;
-      config.enabledExtensions = ['porn', 'gambling', 'fakenews', 'social'];
-      config.dnsProvider = 'cleanbrowsing-family';
-      config.dnsMode = 'custom';
-    } else if (action.profileId === 'work') {
-      config.hostsEnabled = true;
-      config.enabledExtensions = [];
-      config.dnsProvider = 'system';
-      config.dnsMode = 'system';
-    }
-  } else if (action.type === 'category' && action.category) {
-    config.hostsEnabled = true;
-    if (!config.enabledExtensions.includes(action.category)) {
-      config.enabledExtensions.push(action.category);
-    }
-  }
-  saveConfig(config);
-  applyConfigToSystem(config);
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** Whether a schedule covers [now]. Windows that end before they start run overnight into the next day. */
+export function scheduleActiveAt(schedule: Schedule, now: Date): boolean {
+  if (!schedule.enabled) return false;
+  const start = toMinutes(schedule.startTime);
+  const end = toMinutes(schedule.endTime);
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const today = DAYS[now.getDay()];
+  const yesterday = DAYS[(now.getDay() + 6) % 7];
+  if (start === end) return false;
+  if (start < end) return schedule.days.includes(today) && minute >= start && minute < end;
+  return (schedule.days.includes(today) && minute >= start) || (schedule.days.includes(yesterday) && minute < end);
 }
 
-function revertScheduleAction(action: { type: string; category?: string }) {
-  const config = loadConfig();
-  if (action.type === 'profile') {
-    config.hostsEnabled = true;
-    config.enabledExtensions = ['porn'];
-    config.dnsProvider = 'cloudflare';
-    config.dnsMode = 'custom';
-  } else if (action.type === 'category' && action.category) {
-    config.enabledExtensions = config.enabledExtensions.filter(x => x !== action.category);
+type ScheduledSettings = Pick<Config, "hostsEnabled" | "enabledExtensions" | "dnsProvider" | "dnsMode">;
+
+/** The settings with each active schedule's action applied on top, in order. */
+export function settingsWithSchedules(base: ScheduledSettings, active: Schedule[]): ScheduledSettings {
+  const result: ScheduledSettings = { ...base, enabledExtensions: [...base.enabledExtensions] };
+  for (const { action } of active) {
+    if (action.type === "profile" && action.profileConfig) {
+      result.hostsEnabled = action.profileConfig.hostsEnabled;
+      result.enabledExtensions = [...action.profileConfig.extensions];
+      result.dnsProvider = action.profileConfig.dnsProvider;
+      result.dnsMode = action.profileConfig.dnsMode;
+    } else if (action.type === "category" && action.category) {
+      result.hostsEnabled = true;
+      if (!result.enabledExtensions.includes(action.category)) result.enabledExtensions.push(action.category);
+    }
   }
-  saveConfig(config);
-  applyConfigToSystem(config);
+  return result;
+}
+
+type ScheduleState = { active: string[]; saved: ScheduledSettings | null };
+
+function loadScheduleState(): ScheduleState {
+  const row = db.query("SELECT value FROM settings WHERE key = 'scheduleState'").get() as { value: string } | null;
+  try {
+    return row ? JSON.parse(row.value) : { active: [], saved: null };
+  } catch {
+    return { active: [], saved: null };
+  }
 }
 
 /**
- * Starts the schedule-checking loop. This must only be called once, by
- * whichever single process owns the database (the daemon, or a direct-access
- * fallback process — never both, to avoid duplicate schedule triggers).
+ * Applies schedules for [now]. Before the first schedule starts, the user's own settings are kept
+ * aside; when the last one ends they're put back. Only acts when the set of active schedules changes,
+ * so it's safe to run every minute and right after startup.
+ */
+export async function checkSchedules(now = new Date()): Promise<void> {
+  const config = loadConfig();
+  const active = config.schedulesEnabled ? config.schedules.filter(s => scheduleActiveAt(s, now)) : [];
+  const ids = active.map(s => s.id).sort();
+  const state = loadScheduleState();
+  if (ids.join() === [...state.active].sort().join()) return;
+
+  const own: ScheduledSettings = state.saved ?? {
+    hostsEnabled: config.hostsEnabled,
+    enabledExtensions: config.enabledExtensions,
+    dnsProvider: config.dnsProvider,
+    dnsMode: config.dnsMode,
+  };
+  const next = settingsWithSchedules(own, active);
+  const started = active.filter(s => !state.active.includes(s.id)).map(s => s.name);
+  const ended = config.schedules.filter(s => state.active.includes(s.id) && !ids.includes(s.id)).map(s => s.name);
+
+  db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('scheduleState', ?)", [
+    JSON.stringify({ active: ids, saved: ids.length ? own : null } satisfies ScheduleState),
+  ]);
+  saveConfig({ ...config, ...next });
+  for (const name of started) addSystemLog("schedule", `Scheduled rule "${name}" started.`);
+  for (const name of ended) addSystemLog("schedule", `Scheduled rule "${name}" ended.`);
+  if (!ids.length) addSystemLog("schedule", "No schedules active: your own settings are back.");
+
+  const result = await applyConfigToSystem(loadConfig());
+  if (!result.success) addSystemLog("schedule", `Could not apply schedule: ${result.error}`);
+}
+
+/**
+ * Starts the schedule loop: once now, then every minute. Only one process may run it (the daemon,
+ * or the GUI when no daemon is running) so schedules don't fire twice.
  */
 export function startScheduler(): ReturnType<typeof setInterval> {
-  return setInterval(() => {
-    try {
-      const config = loadConfig();
-      if (!config.schedulesEnabled) return;
-
-      const now = new Date();
-      const daysAbbrev = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-      const currentDay = daysAbbrev[now.getDay()];
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const currentTime = `${hours}:${minutes}`;
-
-      for (const schedule of config.schedules) {
-        if (!schedule.enabled || !schedule.days.includes(currentDay)) continue;
-
-        if (currentTime === schedule.startTime) {
-          console.log(`[Scheduler] Triggering start of rule "${schedule.name}"...`);
-          executeScheduleAction(schedule.action);
-
-          db.run("INSERT INTO logs (timestamp, type, message, user) VALUES (?, ?, ?, ?)", [
-            new Date().toISOString(),
-            "schedule",
-            `Scheduled rule "${schedule.name}" activated: switched to ${schedule.action.type === 'profile' ? `"${schedule.action.profileId}" profile` : `"${schedule.action.category}" category`}.`,
-            "System"
-          ]);
-        } else if (currentTime === schedule.endTime) {
-          console.log(`[Scheduler] Triggering end of rule "${schedule.name}"...`);
-          revertScheduleAction(schedule.action);
-
-          db.run("INSERT INTO logs (timestamp, type, message, user) VALUES (?, ?, ?, ?)", [
-            new Date().toISOString(),
-            "schedule",
-            `Scheduled rule "${schedule.name}" completed. Reverted back to default settings.`,
-            "System"
-          ]);
-        }
-      }
-    } catch (e: any) {
-      console.error("Scheduler background loop error:", e.message);
-    }
-  }, 60 * 1000);
+  const tick = () => checkSchedules().catch((e: any) => console.error("Scheduler error:", e?.message ?? e));
+  tick();
+  return setInterval(tick, 60 * 1000);
 }
