@@ -8,6 +8,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "strict": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
@@ -19,5 +20,5 @@
       "electrobun/*": ["node_modules/electrobun/dist/api/*"]
     }
   },
-  "include": ["src/**/*", "electrobun.config.ts"]
+  "include": ["src/**/*", "tests/**/*", "electrobun.config.ts"]
 }

@@ -19,7 +19,7 @@ export class ViewHosts extends BaseComponent {
 
     const activeText = hostsEnabled
       ? extensions.length > 0
-        ? `Unified + ${extensions.map(e => HOSTS_CONFIG.extensions[e]?.name || e).join(' + ')}`
+        ? `Unified + ${extensions.map((e: string) => HOSTS_CONFIG.extensions[e as keyof typeof HOSTS_CONFIG.extensions]?.name || e).join(' + ')}`
         : 'Unified (Base only)'
       : 'Disabled';
 

@@ -16,11 +16,18 @@ const rpc = Electroview.defineRPC<MainRPC>({
 // Instantiate Electroview to register native webview-to-Bun socket transport
 new Electroview({ rpc });
 
-// Expose rpc globally so the original JS files can access it
-(window as any).rpc = rpc;
+export type WebviewRPC = typeof rpc;
 
-// Inform the main process
-rpc.send("log", { text: "Electrobun view wrapper loaded, importing main app modules." });
+declare global {
+  interface Window {
+    rpc: WebviewRPC;
+  }
+}
+
+// Exposed globally so the plain JS modules in resources/js can reach it.
+window.rpc = rpc;
+
+rpc.send.log({ text: "Electrobun view wrapper loaded, importing main app modules." });
 
 // Import the main entrypoint of NetBlockr
 import "../../resources/js/main.js";

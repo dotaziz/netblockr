@@ -4,6 +4,9 @@ import store from '../../../resources/js/modules/state.js';
 import { formatNumber, formatRelativeTime } from '../../../resources/js/utils/format.js';
 import { getTotalDomains } from '../../../resources/js/data/hosts.js';
 import { getProvider } from '../../../resources/js/data/dns.js';
+import type { LogEntry } from '../../shared/rpc';
+
+type DnsProvider = { name: string; primary: string | null; secondary: string | null };
 
 export class ViewDashboard extends BaseComponent {
   connectedCallback() {
@@ -29,14 +32,14 @@ export class ViewDashboard extends BaseComponent {
     const lastUpdate = store.get('lastUpdate');
     const updateTimeStr = lastUpdate ? formatRelativeTime(lastUpdate) : 'Just now';
 
-    const activeProfile = profiles.find(p => p.id === activeProfileId) || {
+    const activeProfile = profiles.find((p: { id: string }) => p.id === activeProfileId) || {
       name: 'Default',
       description: 'Standard protection'
     };
 
     const totalDomains = hostsEnabled ? getTotalDomains(extensions) : 0;
     const isDnsCustom = dnsMode === 'custom';
-    const dnsInfo = getProvider(dnsProvider);
+    const dnsInfo = getProvider(dnsProvider) as DnsProvider | undefined;
 
     return html`
       <section class="view view-dashboard active" id="view-dashboard">
@@ -194,7 +197,7 @@ export class ViewDashboard extends BaseComponent {
                     <p>No recent activity logs available</p>
                   </div>
                 `
-              : logs.map((log, index) => html`
+              : logs.map((log: LogEntry, index: number) => html`
                   <div class="activity-item" style="animation-delay: ${index * 50}ms">
                     <div class="activity-icon activity-icon-${this.getLogIconType(log.type)}">
                       ${this.getLogIcon(log.type)}

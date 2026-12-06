@@ -13,11 +13,11 @@ export class BaseComponent extends LitElement {
     // Sync initial value from store to local property
     (this as any)[key] = store.get(key);
 
-    const unsub = store.subscribe(key, (newValue) => {
+    const unsub = store.subscribe(key, (newValue: unknown) => {
       (this as any)[key] = newValue;
       this.requestUpdate();
     });
-    this.unsubscribeList.push(unsub);
+    this.unsubscribeList.push(unsub as () => void);
   }
 
   disconnectedCallback() {

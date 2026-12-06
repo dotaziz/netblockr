@@ -75,7 +75,7 @@ export class ViewDns extends BaseComponent {
                     <div class="provider-header">
                       <span class="provider-indicator"></span>
                       <span class="provider-name">${provider.name}</span>
-                      ${provider.type ? html`<span class="provider-badge">${provider.type}</span>` : ''}
+                      ${'type' in provider && provider.type ? html`<span class="provider-badge">${provider.type}</span>` : ''}
                     </div>
                     <span class="provider-ips">${provider.primary}, ${provider.secondary || ''}</span>
                     <span class="provider-desc">${provider.description || ''}</span>
